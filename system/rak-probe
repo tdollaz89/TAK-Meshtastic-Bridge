@@ -1,0 +1,24 @@
+#!/opt/tak-mesh-bridge/venv/bin/python
+"""Exit 0 if the Meshtastic radio on the serial port answers, 1 if it is frozen.
+
+Sends a Meshtastic want_config request and waits briefly for any framed reply.
+"""
+import sys
+import time
+
+import serial
+
+port = sys.argv[1] if len(sys.argv) > 1 else "/dev/ttyACM0"
+timeout = float(sys.argv[2]) if len(sys.argv) > 2 else 3.0
+try:
+    s = serial.Serial(port, 115200, timeout=0.2)
+except (OSError, serial.SerialException) as e:
+    print(f"rak-probe: cannot open {port}: {e}")
+    sys.exit(1)
+s.write(b"\xc3" * 32)                                  # wake the stream API
+s.write(bytes([0x94, 0xC3, 0x00, 0x02, 0x18, 0x01]))  # ToRadio{want_config_id=1}
+data, end = b"", time.monotonic() + timeout
+while time.monotonic() < end and b"\x94\xc3" not in data:
+    data += s.read(256)
+s.close()
+sys.exit(0 if b"\x94\xc3" in data else 1)

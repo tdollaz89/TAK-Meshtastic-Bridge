@@ -1,0 +1,3 @@
+# Start the TAK-KIT1 access point whenever the Alfa Wi-Fi card appears.
+# No ACTION=="add" filter: later events for the card must keep SYSTEMD_WANTS set.
+SUBSYSTEM=="net", ATTR{address}=="00:c0:ca:b6:87:f3", TAG+="systemd", ENV{SYSTEMD_WANTS}+="hostapd.service dnsmasq.service"

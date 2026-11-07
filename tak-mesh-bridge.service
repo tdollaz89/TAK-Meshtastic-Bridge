@@ -9,6 +9,9 @@ User=takbridge
 Group=takbridge
 SupplementaryGroups=dialout
 ExecStart=/opt/tak-mesh-bridge/venv/bin/python /opt/tak-mesh-bridge/tak_mesh_bridge.py -c /etc/tak-mesh-bridge/config.toml
+# If the bridge failed (usually a frozen radio), power-cycle USB to reset the RAK.
+# "+" runs it as root; it does nothing after a clean stop.
+ExecStopPost=+/usr/local/sbin/rak-power-cycle
 Restart=always
 RestartSec=10
 Environment=PYTHONUNBUFFERED=1

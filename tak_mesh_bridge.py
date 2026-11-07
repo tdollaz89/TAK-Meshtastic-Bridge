@@ -368,6 +368,7 @@ class TakConnection(threading.Thread):
     """One streaming CoT connection to the TAK Server, with auto-reconnect."""
 
     PING_S = 30
+    MAX_BACKOFF_S = 10  # TAK Server is usually local and slow to start after boot
 
     def __init__(self, cfg, label, on_event, on_connect=None):
         super().__init__(daemon=True, name=f"tak-{label}")
@@ -418,7 +419,7 @@ class TakConnection(threading.Thread):
                 log.warning("[%s] connect to %s:%s failed: %s",
                             self.label, self.cfg["host"], self.cfg["port"], e)
                 self._stop_evt.wait(backoff)
-                backoff = min(backoff * 2, 60)
+                backoff = min(backoff * 2, self.MAX_BACKOFF_S)
                 continue
             backoff = 2
             self.connect_count += 1

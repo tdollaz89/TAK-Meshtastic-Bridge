@@ -1,0 +1,57 @@
+#!/bin/sh
+# Power-cycle the Pi 4 USB ports to reset the RAK4631, which freezes when the
+# Pi boots. On a Pi 4 the ports are ganged: all four switch together (so the
+# Alfa Wi-Fi card is cycled too; its access point restarts via 99-tak-ap.rules),
+# and both hubs must be switched.
+#
+#   rak-power-cycle --boot   early in boot: check the radio, reset it if frozen
+#   rak-power-cycle          from tak-mesh-bridge.service ExecStopPost: only
+#                            acts if the bridge failed, at most every 5 min
+STAMP=/run/rak-power-cycle.last
+OFF_S=1
+
+usb_off() { uhubctl -l 1-1 -a off -r 3 >/dev/null; uhubctl -l 2 -a off -r 3 >/dev/null; }
+usb_on()  { uhubctl -l 2 -a on >/dev/null; uhubctl -l 1-1 -a on >/dev/null; }
+
+wait_radio() {  # wait up to $1 s for the radio's serial port
+    i=0
+    while [ $i -lt $(( $1 * 10 )) ]; do
+        [ -e /dev/ttyACM0 ] && return 0
+        sleep 0.1
+        i=$((i + 1))
+    done
+    return 1
+}
+
+cycle() {
+    date +%s > "$STAMP"
+    usb_off
+    sleep $OFF_S
+    usb_on
+    if wait_radio 30; then
+        echo "rak-power-cycle: RAK is back"
+    else
+        echo "rak-power-cycle: timed out waiting for the RAK to return"
+    fi
+}
+
+if [ "$1" = "--boot" ]; then
+    wait_radio 20
+    # A working radio answers in ~0.15 s; a frozen one never does.
+    if /usr/local/sbin/rak-probe /dev/ttyACM0 1; then
+        echo "rak-power-cycle: boot; RAK is responding, no reset needed"
+    else
+        echo "rak-power-cycle: boot; RAK not responding, power-cycling USB"
+        cycle
+    fi
+    exit 0
+fi
+
+[ "${SERVICE_RESULT:-success}" = "success" ] && exit 0
+if [ -f "$STAMP" ] && [ $(( $(date +%s) - $(cat "$STAMP") )) -lt 300 ]; then
+    echo "rak-power-cycle: last USB power cycle was under 5 min ago; skipping"
+    exit 0
+fi
+echo "rak-power-cycle: bridge failed ($SERVICE_RESULT, status $EXIT_STATUS); power-cycling USB to reset the RAK"
+cycle
+exit 0

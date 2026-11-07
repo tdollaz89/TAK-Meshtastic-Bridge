@@ -1,0 +1,17 @@
+[Unit]
+Description=Check the RAK4631 radio at boot and reset it (USB power cycle) if frozen
+# The RAK freezes when the Pi boots. Check it as soon as USB devices are
+# detected, before the access point and bridge start.
+DefaultDependencies=no
+After=systemd-udev-trigger.service local-fs.target
+Before=hostapd.service dnsmasq.service tak-mesh-bridge.service shutdown.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/rak-power-cycle --boot
+TimeoutSec=90
+
+[Install]
+WantedBy=multi-user.target

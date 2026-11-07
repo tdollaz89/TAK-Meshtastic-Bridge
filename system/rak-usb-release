@@ -1,0 +1,9 @@
+#!/bin/sh
+# Detach the RAK4631 (Meshtastic) from the USB bus before shutdown/reboot.
+# Rebooting with it still attached was stalling the Pi 4 for minutes.
+for d in /sys/bus/usb/devices/*; do
+    [ "$(cat "$d/idVendor" 2>/dev/null)" = "239a" ] || continue
+    echo "rak-usb-release: detaching $(cat "$d/product" 2>/dev/null) at ${d##*/}"
+    echo 0 > "$d/authorized"
+done
+exit 0

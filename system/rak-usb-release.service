@@ -1,0 +1,13 @@
+[Unit]
+Description=Detach the RAK4631 radio from USB at shutdown
+# Started before the bridge, so at shutdown it stops after the bridge has released the port.
+Before=tak-mesh-bridge.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/true
+ExecStop=/usr/local/sbin/rak-usb-release
+
+[Install]
+WantedBy=multi-user.target
