@@ -48,3 +48,7 @@ node_positions = true
 node_cot_type = "a-f-G-E-S"
 # Radios report position every 15 min by default, so keep them fresh longer.
 node_stale_s = 2700
+# Re-send each mesh user's/radio's last position this often (seconds) until it
+# goes stale, so TAK clients and federated servers that connect later still see
+# radios that report rarely. The repeat keeps its original time. 0 disables.
+resend_interval_s = 120

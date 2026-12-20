@@ -193,6 +193,28 @@ class BridgeTest(unittest.TestCase):
         time.sleep(0.3)
         self.assertEqual(self.iface.sent, [])
 
+    def test_last_position_is_resent_until_stale(self):
+        self.bridge.on_mesh_receive(mesh_packet(0x1234, 1, mesh_pli("ANDROID-mesh1", "LORA-1", 35.1, -80.2)))
+        self.assertTrue(wait_for(lambda: self.events_from_bridge("a-f-G-U-C")))
+        p = self.bridge.proxies["ANDROID-mesh1"]
+        sent_at = p.last_sent
+        with self.bridge.lock:
+            self.bridge._resend_positions(sent_at + 60)   # before the interval: nothing
+        time.sleep(0.3)
+        self.assertEqual(len(self.events_from_bridge("a-f-G-U-C")), 1)
+        with self.bridge.lock:
+            self.bridge._resend_positions(sent_at + 121)
+        self.assertTrue(wait_for(lambda: len(self.events_from_bridge("a-f-G-U-C")) == 2))
+        (i1, first), (i2, again) = self.events_from_bridge("a-f-G-U-C")
+        self.assertEqual(i1, i2, "re-send goes out on the user's own connection")
+        self.assertEqual(again.get("time"), first.get("time"), "re-send keeps the original time")
+        self.assertEqual(again.get("stale"), first.get("stale"))
+        with self.bridge.lock:
+            self.bridge._resend_positions(sent_at + self.bridge.bcfg["mesh_stale_s"] + 1)
+        time.sleep(0.3)
+        self.assertEqual(len(self.events_from_bridge("a-f-G-U-C")), 2, "no re-send once stale")
+        self.assertEqual(self.iface.sent, [], "re-sent CoT must not echo onto the mesh")
+
     def test_tak_pli_and_chat_reach_mesh_with_rate_limit(self):
         self.atak.sendall(tak_pli("ANDROID-tak1", "TAK-1", 35.0, -80.0))
         self.assertTrue(wait_for(lambda: self.mesh_sent("pli")))
