@@ -76,6 +76,10 @@ DEFAULT_CONFIG = {
         "node_positions": True,
         "node_cot_type": "a-f-G-E-S",
         "node_stale_s": 2700,
+        # Re-send each mesh user's/node's last position this often until it goes
+        # stale, so TAK clients and federates that connect later still see quiet
+        # radios. 0 disables.
+        "resend_interval_s": 120,
     },
 }
 
@@ -560,6 +564,8 @@ class Proxy:
     lon: float = 0.0
     last_pli: bytes | None = None
     is_node: bool = False   # a standalone radio's own GPS, not an ATAK user
+    last_sent: float = 0.0  # monotonic time last_pli was last sent to TAK
+    stale_at: float = 0.0   # monotonic time last_pli goes stale
 
 
 class Bridge:
@@ -683,6 +689,25 @@ class Bridge:
                         log.info("mesh user %s idle; closing their TAK connection", p.callsign)
                         p.conn.stop()
                         del self.proxies[uid]
+                self._resend_positions(now)
+
+    def _send_position(self, p, ev, stale_s):
+        now = time.monotonic()
+        p.last_pli = self._send_cot(p.conn, ev)
+        p.last_sent = now
+        p.stale_at = now + stale_s
+
+    def _resend_positions(self, now):
+        """Repeat each proxy's last position (unchanged, original time and stale)."""
+        interval = self.bcfg["resend_interval_s"]
+        if interval <= 0:
+            return
+        for p in self.proxies.values():
+            if p.last_pli and now - p.last_sent >= interval and now < p.stale_at:
+                self.sent.touch(event_key(ET.fromstring(p.last_pli)))
+                p.conn.send(p.last_pli)
+                p.last_sent = now
+                log.debug("re-sent last position of %s", p.callsign)
 
     def _send_cot(self, conn, ev):
         self.sent.touch(event_key(ev))
@@ -766,7 +791,7 @@ class Bridge:
             return
         p = self._get_proxy(uid, callsign, is_node=True)
         p.lat, p.lon = pos.latitude_i / 1e7, pos.longitude_i / 1e7
-        p.last_pli = self._send_cot(p.conn, ev)
+        self._send_position(p, ev, self.bcfg["node_stale_s"])
         log.info("mesh->TAK node position %s %.5f,%.5f (precision %s bits)",
                  callsign, p.lat, p.lon, pos.precision_bits or 32)
 
@@ -785,7 +810,7 @@ class Bridge:
             p = self._get_proxy(uid, callsign)
             ev = mesh_pli_to_cot(uid, callsign, tp, now, self.bcfg["mesh_stale_s"])
             p.lat, p.lon = tp.pli.latitude_i / 1e7, tp.pli.longitude_i / 1e7
-            p.last_pli = self._send_cot(p.conn, ev)
+            self._send_position(p, ev, self.bcfg["mesh_stale_s"])
             log.info("mesh->TAK PLI %s %.5f,%.5f", callsign, p.lat, p.lon)
         elif kind == "chat":
             # delivery/read receipts: not bridged (newer plugins use receipt_type,
